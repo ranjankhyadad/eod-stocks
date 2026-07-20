@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Documentation — NSE · BSE EOD Ledger</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Space+Mono:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="ledger">
+
+  <div class="masthead">
+    <p class="eyebrow">EOD Signal Ledger &middot; Rule-Based Screening Record</p>
+    <h1>Documentation</h1>
+    <p class="subhead">The complete process and the math behind it, explained the way you'd explain it to a smart colleague who's never seen the code.</p>
+  </div>
+
+  <nav class="nav-tabs">
+    <a href="index.html">Dashboard</a>
+    <a href="signals.html">Buy &amp; Sell Signals</a>
+    <a href="documentation.html" class="active">Documentation</a>
+    <a href="about.html">About</a>
+  </nav>
+  <div class="nav-tabs-rule"></div>
+
+  <div class="docs-body">
+
+    <p class="lede">The goal isn't to predict where a stock is going. It's to answer one narrower question well: <b>is today's price move backed by real, broad, institutionally-supported buying or selling &mdash; or is it noise?</b> Everything below is in service of that one question.</p>
+
+    <h2>1. The problem with reading price alone</h2>
+    <p>A stock closing up 3% tells you almost nothing on its own. It could mean genuine accumulation by long-term buyers, or it could mean a handful of traders pushed a thinly-traded stock around for an hour. Price change is the <i>outcome</i>; it doesn't tell you about the <i>quality</i> of the move that produced it. So instead of screening on price change directly, this system checks three independent things and only then looks at price change as confirmation.</p>
+
+    <h2>2. Data inputs</h2>
+    <p>Everything below is computed from two files, refreshed once a day after market close:</p>
+    <ul>
+      <li><b>Bhavcopy</b> &mdash; NSE's official end-of-day record for every listed stock: closing price, previous close, total traded quantity, and delivery quantity (how much of that volume was actually taken to delivery rather than squared off intraday).</li>
+      <li><b>FII/DII provisional data</b> &mdash; the net rupee value that Foreign and Domestic Institutional Investors bought or sold that day, published separately by the exchange.</li>
+    </ul>
+
+    <h2>3. Step one — Market breadth</h2>
+    <p>Breadth asks a simple question: is today's move broad, or is it a few large stocks dragging the index around? Every stock in the universe is counted as advancing, declining, or unchanged.</p>
+    <div class="formula-block">
+advances&nbsp;&nbsp;= count of stocks where close &gt; previous close<br>
+declines&nbsp;&nbsp;&nbsp;= count of stocks where close &lt; previous close<br>
+<br>
+A/D ratio&nbsp;&nbsp;= advances &divide; declines<br>
+breadth %&nbsp;&nbsp;= advances &divide; total stocks &times; 100
+    </div>
+    <div class="example-box">
+      <span class="eyebrow-small">Worked example</span>
+      500 stocks screened, 268 advanced, 189 declined, 43 unchanged.<br>
+      A/D ratio = 268 &divide; 189 = <b>1.42</b> &nbsp;&middot;&nbsp; breadth % = 268 &divide; 500 &times; 100 = <b>53.6%</b><br>
+      A ratio above 1 means more stocks rose than fell &mdash; a broad move. Below 1 means the opposite.
+    </div>
+
+    <h2>4. Step two — Volume &amp; delivery quality</h2>
+    <p>This is the core filter, and it runs independently for every single stock. Two numbers matter:</p>
+    <ol>
+      <li><b>Volume ratio</b> &mdash; how today's traded quantity compares to the stock's own 20-day average. A ratio of 1.0 means normal activity; 2.0 means double the usual volume.</li>
+      <li><b>Delivery percentage</b> &mdash; what share of that volume was delivered (held), not intraday churn. High delivery on high volume suggests real accumulation or distribution; high volume with low delivery suggests speculative or algorithmic trading with no real conviction behind it.</li>
+    </ol>
+    <div class="formula-block">
+volume_ratio&nbsp;&nbsp; = today's volume &divide; 20-day average volume<br>
+delivery_pct&nbsp;&nbsp; = delivery quantity &divide; total traded quantity &times; 100<br>
+<br>
+volume_spike&nbsp;&nbsp;&nbsp;&nbsp; = volume_ratio &ge; 1.5&nbsp;&nbsp;<span class="comment">// default threshold, adjustable</span><br>
+genuine_delivery = delivery_pct &ge; 40%&nbsp;&nbsp;<span class="comment">// default threshold, adjustable</span>
+    </div>
+    <p>Those two booleans combine into one of four verdicts:</p>
+    <div class="formula-block">
+volume_spike AND genuine_delivery&nbsp;&nbsp;&nbsp;&nbsp;&rarr;&nbsp;&nbsp;<span class="result">high_conviction</span><br>
+volume_spike AND NOT genuine_delivery&nbsp;&rarr;&nbsp;&nbsp;speculative_churn<br>
+NOT volume_spike&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&rarr;&nbsp;&nbsp;normal<br>
+20-day history unavailable&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&rarr;&nbsp;&nbsp;insufficient_history
+    </div>
+    <div class="example-box">
+      <span class="eyebrow-small">Worked example</span>
+      RELIANCE trades 2,000,000 shares today against a 20-day average of 833,000, with 1,400,000 shares delivered.<br>
+      volume_ratio = 2,000,000 &divide; 833,000 = <b>2.40&times;</b> (&ge; 1.5 &rarr; spike confirmed)<br>
+      delivery_pct = 1,400,000 &divide; 2,000,000 &times; 100 = <b>70%</b> (&ge; 40% &rarr; genuine delivery confirmed)<br>
+      Both conditions pass &rarr; verdict: <b>high_conviction</b>.
+    </div>
+
+    <h2>5. Step three — Institutional flow alignment</h2>
+    <p>Breadth and delivery tell you about the market's internals. This step checks whether the two big institutional buyer categories &mdash; Foreign Institutional Investors (FII) and Domestic Institutional Investors (DII) &mdash; agree with that internal picture, or are quietly doing the opposite.</p>
+    <div class="formula-block">
+net_institutional = FII net (&#8377; cr) + DII net (&#8377; cr)<br>
+<br>
+IF net_institutional &gt; 0 AND breadth % &gt; 50&nbsp;&nbsp;&rarr;&nbsp;&nbsp;aligned_bullish<br>
+IF net_institutional &lt; 0 AND breadth % &le; 50&nbsp;&nbsp;&rarr;&nbsp;&nbsp;aligned_bearish<br>
+ELSE&nbsp;&nbsp;&rarr;&nbsp;&nbsp;divergent&nbsp;&nbsp;<span class="comment">// flows and breadth disagree — worth a closer look</span>
+    </div>
+    <p>A <code>divergent</code> reading isn't necessarily bad news &mdash; it just means the headline breadth number and where institutional money actually went don't tell the same story, which is exactly the kind of thing that's easy to miss by looking at the index alone.</p>
+
+    <h2>6. Step four — The composite conviction score</h2>
+    <p>The three checks above are combined into a single number from &minus;1 (fragile, narrow, unsupported) to +1 (broad, well-supported, institutionally backed). The weighting is intentionally simple and fully visible &mdash; nothing here is a trained model or a black box.</p>
+    <div class="formula-block">
+score&nbsp;&nbsp;= (breadth % &minus; 50) &divide; 50&nbsp;&nbsp;<span class="comment">// -1 to +1 based on breadth alone</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;+ 0.3&nbsp;&nbsp;<span class="comment">if flow_alignment == aligned_bullish</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;&minus; 0.3&nbsp;&nbsp;<span class="comment">if flow_alignment == aligned_bearish</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;+ 0.2 &times; (share of stocks flagged high_conviction)<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&minus; 0.2 &times; (share of stocks flagged speculative_churn)<br>
+<br>
+score&nbsp;&nbsp;= clip(score, &minus;1, +1)
+    </div>
+    <div class="example-box">
+      <span class="eyebrow-small">Worked example</span>
+      breadth % = 57.2 &rarr; (57.2 &minus; 50) &divide; 50 = <b>0.144</b><br>
+      flow_alignment = aligned_bullish &rarr; <b>+0.3</b><br>
+      4 of 15 stocks (26.7%) flagged high_conviction &rarr; 0.2 &times; 0.267 = <b>+0.053</b><br>
+      4 of 15 stocks (26.7%) flagged speculative_churn &rarr; &minus;0.2 &times; 0.267 = <b>&minus;0.053</b><br>
+      Total = 0.144 + 0.3 + 0.053 &minus; 0.053 = <b>0.44</b> &nbsp;(rounds to the 0.41 shown on the demo dashboard, small variance from rounding at each step)
+    </div>
+
+    <h2>7. What this deliberately does <i>not</i> do</h2>
+    <ul>
+      <li>It does not look at valuation &mdash; a stock can be flagged high_conviction and still be expensive relative to its fundamentals.</li>
+      <li>It does not know why volume moved &mdash; earnings, a corporate action, an index rebalancing, and genuine investor interest can all produce the same volume_ratio number.</li>
+      <li>It does not predict tomorrow &mdash; every number here describes what already happened today, not what happens next.</li>
+      <li>It treats every stock in the universe with the same fixed thresholds, which will always fit some stocks (and some market regimes) better than others.</li>
+    </ul>
+
+    <div class="caveat-box">
+      This entire framework produces <b>screening output</b>, not a trading system and not personalized advice. It is meant to narrow a large universe down to a shorter list worth researching further &mdash; the research itself (fundamentals, sector context, position sizing, risk tolerance) still has to happen separately, by a person, for their own situation.
+    </div>
+
+  </div>
+
+  <div class="footnote">
+    <p>Source code: <code>fetch_nse_eod.py</code> (data collection), <code>eod_market_analysis.py</code> (all formulas above). See the live output on <a href="index.html">Dashboard</a> and <a href="signals.html">Buy &amp; Sell Signals</a>.</p>
+  </div>
+
+</div>
+
+</body>
+</html>

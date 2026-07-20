@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Buy &amp; Sell Signals — NSE · BSE EOD Ledger</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Space+Mono:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="ledger">
+
+  <div class="masthead">
+    <p class="eyebrow">EOD Signal Ledger &middot; Rule-Based Screening Record</p>
+    <h1>Buy &amp; Sell Signals</h1>
+    <p class="subhead">Every card below shows the exact numbers that produced its flag, side by side with the threshold it was measured against. Nothing here is hidden in a black box.</p>
+    <div class="masthead-meta">
+      <span class="meta-chip" id="metaDate">DATE &mdash;</span>
+      <span class="meta-chip" id="metaUniverse">UNIVERSE &mdash;</span>
+    </div>
+  </div>
+
+  <nav class="nav-tabs">
+    <a href="index.html">Dashboard</a>
+    <a href="signals.html" class="active">Buy &amp; Sell Signals</a>
+    <a href="documentation.html">Documentation</a>
+    <a href="about.html">About</a>
+  </nav>
+  <div class="nav-tabs-rule"></div>
+
+  <div class="disclaimer">
+    <b>These are screening flags, not buy/sell instructions.</b> "Worth a closer look" means a stock met rule-based volume and delivery criteria today &mdash; it is a starting point for your own research, not a signal to transact. "Handle with caution" flags unusual volume that lacked delivery backing; it does not mean the stock is a "sell," only that today's move looks speculative rather than committed. Neither list considers valuation, fundamentals, or your personal situation. This is not financial advice.
+  </div>
+
+  <div class="data-bar">
+    <button class="btn" id="uploadBtn">Load ledger export (.json)</button>
+    <input type="file" id="fileInput" accept="application/json">
+    <button class="btn secondary" id="refreshBtn">Refresh latest.json</button>
+    <button class="btn secondary" id="demoBtn">View demo entry</button>
+    <span class="source-status" id="sourceStatus">Loading demo entry&hellip;</span>
+  </div>
+
+  <div class="signal-page-head">
+    <p class="section-note">Bars show today's actual reading against the threshold (brass tick mark). Both conditions must clear for a "worth a closer look" flag; either condition failing on a volume spike produces a "handle with caution" flag instead. See <a href="documentation.html">Documentation</a> for the full formulas.</p>
+  </div>
+
+  <div class="signal-group">
+    <div class="signal-group-head">
+      <h2 class="section-title" style="color:#2F6D4F;">Worth a Closer Look</h2>
+      <span class="signal-count" id="buyCount">0 names</span>
+      <span class="stamp buy">High Conviction</span>
+    </div>
+    <div class="signal-cards" id="buyCards"></div>
+  </div>
+
+  <div class="signal-group">
+    <div class="signal-group-head">
+      <h2 class="section-title" style="color:#8A3324;">Handle With Caution</h2>
+      <span class="signal-count" id="cautionCount">0 names</span>
+      <span class="stamp caution">Speculative Churn</span>
+    </div>
+    <div class="signal-cards" id="cautionCards"></div>
+  </div>
+
+  <div class="footnote">
+    <p><b>Reading these cards:</b> "Volume &times; avg" compares today's traded quantity to the 20-day average &mdash; the brass tick marks the spike threshold. "Delivery %" is the share of that volume actually taken to delivery rather than squared off intraday &mdash; the brass tick marks the quality threshold. A green bar means that individual condition passed; rust means it didn't.</p>
+    <p>Full methodology: <a href="documentation.html">Documentation</a>. Overview and data pipeline: <a href="about.html">About</a>. Currently showing <span id="footnoteSource">demo data</span>.</p>
+  </div>
+
+</div>
+
+<script src="app-data.js"></script>
+<script>
+function buildBar(label, value, threshold, unit, maxScale) {
+  const passed = value >= threshold;
+  const pct = Math.min(100, (value / maxScale) * 100);
+  const threshPct = Math.min(100, (threshold / maxScale) * 100);
+  return `
+    <div class="signal-metric">
+      <div class="signal-metric-label">
+        <span>${label}</span>
+        <span class="${passed ? 'pass' : 'fail'}">${value.toFixed(1)}${unit} ${passed ? '\u2713 meets' : '\u2717 below'} ${threshold}${unit}</span>
+      </div>
+      <div class="signal-bar-track">
+        <div class="signal-bar-fill ${passed ? 'pass' : 'fail'}" style="width:${pct}%"></div>
+        <div class="signal-bar-threshold" style="left:${threshPct}%"></div>
+      </div>
+    </div>
+  `;
+}
+
+function buildCard(s, params, kind) {
+  const volMax = Math.max(params.volume_spike_threshold * 2.5, s.volume_ratio * 1.15);
+  return `
+    <div class="signal-card ${kind}">
+      <div class="signal-card-head">
+        <span class="signal-card-sym">${s.symbol}</span>
+        <span class="signal-card-change ${s.change_pct >= 0 ? 'up' : 'down'}">${s.change_pct >= 0 ? '+' : ''}${s.change_pct.toFixed(2)}%</span>
+      </div>
+      ${buildBar('Volume \u00d7 avg', s.volume_ratio, params.volume_spike_threshold, '\u00d7', volMax)}
+      ${buildBar('Delivery %', s.delivery_pct, params.delivery_quality_threshold, '%', 100)}
+      <span class="stamp ${kind}" style="margin-top:6px;">${VERDICT_LABEL[s.signal_quality]}</span>
+    </div>
+  `;
+}
+
+function render(data, sourceLabel) {
+  document.getElementById("metaDate").textContent = "DATE " + data.date;
+  document.getElementById("metaUniverse").textContent = "UNIVERSE " + data.universe;
+  document.getElementById("footnoteSource").textContent = sourceLabel;
+
+  const buys = data.stocks.filter(s => s.signal_quality === "high_conviction")
+                           .sort((a, b) => b.volume_ratio - a.volume_ratio);
+  const cautions = data.stocks.filter(s => s.signal_quality === "speculative_churn")
+                               .sort((a, b) => b.volume_ratio - a.volume_ratio);
+
+  document.getElementById("buyCount").textContent = buys.length + " name" + (buys.length === 1 ? "" : "s");
+  document.getElementById("cautionCount").textContent = cautions.length + " name" + (cautions.length === 1 ? "" : "s");
+
+  document.getElementById("buyCards").innerHTML = buys.length
+    ? buys.map(s => buildCard(s, data.params, "buy")).join("")
+    : "";
+  document.getElementById("cautionCards").innerHTML = cautions.length
+    ? cautions.map(s => buildCard(s, data.params, "caution")).join("")
+    : "";
+
+  if (!buys.length) {
+    document.getElementById("buyCards").outerHTML =
+      '<div class="empty-state" id="buyCards">No names cleared both the volume-spike and delivery-quality thresholds today.</div>';
+  }
+  if (!cautions.length) {
+    document.getElementById("cautionCards").outerHTML =
+      '<div class="empty-state" id="cautionCards">No speculative-churn flags today &mdash; no stock had a volume spike without delivery backing.</div>';
+  }
+}
+
+initDataLoader(render);
+</script>
+
+</body>
+</html>

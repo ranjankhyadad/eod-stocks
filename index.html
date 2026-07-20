@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard — NSE · BSE EOD Ledger</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Space+Mono:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+</head>
+<body>
+
+<div class="ledger">
+
+  <div class="masthead">
+    <p class="eyebrow">EOD Signal Ledger &middot; Rule-Based Screening Record</p>
+    <h1>NSE &middot; BSE End-of-Day Ledger</h1>
+    <p class="subhead">Every entry below is produced by three transparent checks &mdash; market breadth, volume &amp; delivery quality, and institutional flow alignment &mdash; applied to the same rules for every stock, every day.</p>
+    <div class="masthead-meta">
+      <span class="meta-chip" id="metaDate">DATE &mdash;</span>
+      <span class="meta-chip" id="metaUniverse">UNIVERSE &mdash;</span>
+      <span class="meta-chip" id="metaCount">0 NAMES SCREENED</span>
+    </div>
+  </div>
+
+  <nav class="nav-tabs">
+    <a href="index.html" class="active">Dashboard</a>
+    <a href="signals.html">Buy &amp; Sell Signals</a>
+    <a href="documentation.html">Documentation</a>
+    <a href="about.html">About</a>
+  </nav>
+  <div class="nav-tabs-rule"></div>
+
+  <div class="disclaimer">
+    <b>This is a screening tool, not investment advice.</b> Every flag below reflects whether a stock met pre-defined, rule-based thresholds for that trading day &mdash; not a valuation judgement, and not a personal recommendation. It does not account for fundamentals, sector context, or your specific circumstances. Verify independently before acting, and treat this as one input among many.
+  </div>
+
+  <div class="data-bar">
+    <button class="btn" id="uploadBtn">Load ledger export (.json)</button>
+    <input type="file" id="fileInput" accept="application/json">
+    <button class="btn secondary" id="refreshBtn">Refresh latest.json</button>
+    <button class="btn secondary" id="demoBtn">View demo entry</button>
+    <span class="source-status" id="sourceStatus">Loading demo entry&hellip;</span>
+  </div>
+
+  <div class="summary-row">
+    <div class="stat-card">
+      <p class="stat-label">Market Breadth</p>
+      <p class="stat-value" id="breadthValue">&mdash;</p>
+      <p class="stat-sub" id="breadthSub">advances vs declines</p>
+    </div>
+    <div class="stat-card">
+      <p class="stat-label">Institutional Flow</p>
+      <p class="stat-value" id="flowValue" style="font-size:20px;">&mdash;</p>
+      <p class="stat-sub" id="flowSub">FII / DII net, &#8377; cr</p>
+    </div>
+    <div class="stat-card">
+      <p class="stat-label">Conviction Score</p>
+      <div class="gauge-wrap">
+        <svg class="gauge-svg" width="64" height="64" viewBox="0 0 64 64">
+          <circle cx="32" cy="32" r="26" fill="none" stroke="#D8CDA9" stroke-width="7"/>
+          <circle id="gaugeArc" cx="32" cy="32" r="26" fill="none" stroke="#2F6D4F" stroke-width="7"
+                  stroke-dasharray="163.4" stroke-dashoffset="163.4" stroke-linecap="round"
+                  transform="rotate(-90 32 32)"/>
+        </svg>
+        <div>
+          <p class="stat-value" id="convictionValue" style="font-size:22px;">&mdash;</p>
+          <p class="stat-sub">&minus;1 fragile &nbsp;&middot;&nbsp; +1 broad</p>
+        </div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <p class="stat-label">Parameters Applied</p>
+      <ul class="params-list" id="paramsList">
+        <li><span>volume spike &ge;</span><span>&mdash;</span></li>
+        <li><span>delivery &ge;</span><span>&mdash;</span></li>
+        <li><span>avg volume window</span><span>&mdash;</span></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="chart-section">
+    <h2 class="section-title">Volume Conviction vs. Delivery Quality</h2>
+    <p class="section-note">Each point is one stock. Right of the vertical line = unusual volume today. Above the horizontal line = that volume was backed by real delivery, not intraday churn. The top-right quadrant is where "high conviction" flags come from. Full reasoning per stock is on the <a href="signals.html">Buy &amp; Sell Signals</a> page.</p>
+    <div class="chart-frame">
+      <canvas id="scatterChart"></canvas>
+    </div>
+    <div class="quadrant-legend">
+      <span><span class="dot" style="background:#2F6D4F"></span>High conviction &mdash; volume spike + genuine delivery</span>
+      <span><span class="dot" style="background:#8A3324"></span>Speculative churn &mdash; volume spike, weak delivery</span>
+      <span><span class="dot" style="background:#6B6350"></span>Normal &mdash; no notable spike</span>
+      <span><span class="dot" style="background:#8B7F5E"></span>Insufficient history &mdash; &lt;20 sessions of data yet</span>
+    </div>
+  </div>
+
+  <div class="columns-section">
+    <div class="ledger-col buy">
+      <div class="ledger-col-head">
+        <h3>Worth a Closer Look</h3>
+        <span class="stamp buy">High Conviction</span>
+      </div>
+      <div id="buyList"></div>
+    </div>
+    <div class="ledger-col caution">
+      <div class="ledger-col-head">
+        <h3>Handle With Caution</h3>
+        <span class="stamp caution">Speculative Churn</span>
+      </div>
+      <div id="cautionList"></div>
+    </div>
+  </div>
+
+  <div class="table-section">
+    <h2 class="section-title">Full Screen &mdash; Every Name</h2>
+    <p class="section-note">Sortable. Filter by verdict to focus the list; the left border color always matches the verdict stamp.</p>
+    <div class="filter-row" id="filterRow">
+      <button class="filter-chip active" data-filter="all">All</button>
+      <button class="filter-chip" data-filter="high_conviction">High Conviction</button>
+      <button class="filter-chip" data-filter="speculative_churn">Speculative Churn</button>
+      <button class="filter-chip" data-filter="normal">Normal</button>
+      <button class="filter-chip" data-filter="insufficient_history">Insufficient History</button>
+    </div>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th data-key="symbol">Symbol</th>
+            <th data-key="change_pct">Change %</th>
+            <th data-key="volume_ratio">Volume &times; Avg</th>
+            <th data-key="delivery_pct">Delivery %</th>
+            <th data-key="signal_quality">Verdict</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="footnote">
+    <p><b>How each verdict is derived</b> &mdash; full formulas and worked examples are on the <a href="documentation.html">Documentation</a> page. In short: <code>high_conviction</code> needs a volume spike AND genuine delivery; <code>speculative_churn</code> is a volume spike WITHOUT delivery backing.</p>
+    <p>Data pipeline: NSE bhavcopy + FII/DII provisional files fetched daily via <code>fetch_nse_eod.py</code>, scored by <code>eod_market_analysis.py</code>, exported via <code>export_daily_read_json()</code>, and loaded here. Currently showing <span id="footnoteSource">demo data</span>.</p>
+  </div>
+
+</div>
+
+<script src="app-data.js"></script>
+<script>
+let currentData = null;
+let chartInstance = null;
+let activeFilter = "all";
+let sortKey = "volume_ratio";
+let sortDir = -1;
+
+function render(data, sourceLabel) {
+  currentData = data;
+  document.getElementById("metaDate").textContent = "DATE " + data.date;
+  document.getElementById("metaUniverse").textContent = "UNIVERSE " + data.universe;
+  document.getElementById("metaCount").textContent = data.stocks.length + " NAMES SCREENED";
+  document.getElementById("footnoteSource").textContent = sourceLabel;
+
+  const b = data.breadth;
+  document.getElementById("breadthValue").textContent = b.ad_ratio + " A/D";
+  document.getElementById("breadthSub").innerHTML =
+    `${b.advances} advanced &middot; ${b.declines} declined &middot; ${b.breadth_pct}% breadth`;
+
+  const f = data.flows;
+  const alignClass = data.flow_alignment.includes("bullish") ? "bullish"
+                    : data.flow_alignment.includes("bearish") ? "bearish" : "divergent";
+  document.getElementById("flowValue").innerHTML =
+    `FII \u20b9${f.fii_net_cr >= 0 ? "+" : ""}${f.fii_net_cr.toLocaleString()} cr`;
+  document.getElementById("flowSub").innerHTML =
+    `DII \u20b9${f.dii_net_cr >= 0 ? "+" : ""}${f.dii_net_cr.toLocaleString()} cr` +
+    `<br><span class="align-badge ${alignClass}">${data.flow_alignment.replace("_", " ")}</span>`;
+
+  const score = data.conviction_score;
+  document.getElementById("convictionValue").textContent = (score >= 0 ? "+" : "") + score.toFixed(2);
+  const circumference = 163.4;
+  const pct = (score + 1) / 2;
+  const offset = circumference * (1 - pct);
+  const arc = document.getElementById("gaugeArc");
+  arc.style.stroke = score >= 0.15 ? "#2F6D4F" : score <= -0.15 ? "#8A3324" : "#8B7F5E";
+  requestAnimationFrame(() => { arc.style.transition = "stroke-dashoffset 0.8s ease"; arc.style.strokeDashoffset = offset; });
+
+  const p = data.params;
+  document.getElementById("paramsList").innerHTML = `
+    <li><span>volume spike &ge;</span><span>${p.volume_spike_threshold}&times;</span></li>
+    <li><span>delivery &ge;</span><span>${p.delivery_quality_threshold}%</span></li>
+    <li><span>avg volume window</span><span>${p.avg_volume_window_days}d</span></li>
+  `;
+
+  renderLists(data.stocks);
+  renderChart(data.stocks);
+  renderTable(data.stocks);
+}
+
+function renderLists(stocks) {
+  const buys = stocks.filter(s => s.signal_quality === "high_conviction")
+                      .sort((a, b) => b.volume_ratio - a.volume_ratio);
+  const cautions = stocks.filter(s => s.signal_quality === "speculative_churn")
+                          .sort((a, b) => b.volume_ratio - a.volume_ratio);
+
+  const rowHtml = s => `
+    <div class="ledger-row">
+      <span class="sym">${s.symbol}</span>
+      <span class="metrics">
+        <span class="${s.change_pct >= 0 ? 'up' : 'down'}">${s.change_pct >= 0 ? '+' : ''}${s.change_pct.toFixed(2)}%</span>
+        <span>vol <b>${s.volume_ratio.toFixed(1)}&times;</b></span>
+        <span>deliv <b>${s.delivery_pct.toFixed(1)}%</b></span>
+      </span>
+    </div>`;
+
+  document.getElementById("buyList").innerHTML =
+    buys.length ? buys.map(rowHtml).join("") : `<div class="empty-note">No names met the high-conviction criteria today.</div>`;
+  document.getElementById("cautionList").innerHTML =
+    cautions.length ? cautions.map(rowHtml).join("") : `<div class="empty-note">No speculative-churn flags today.</div>`;
+}
+
+function renderChart(stocks) {
+  const ctx = document.getElementById("scatterChart").getContext("2d");
+  const grouped = {};
+  Object.keys(VERDICT_COLOR).forEach(k => grouped[k] = []);
+  stocks.forEach(s => {
+    if (s.volume_ratio === null || s.volume_ratio === undefined) return;
+    grouped[s.signal_quality].push({ x: s.volume_ratio, y: s.delivery_pct, symbol: s.symbol, change: s.change_pct });
+  });
+
+  const datasets = Object.keys(grouped).filter(k => grouped[k].length).map(k => ({
+    label: VERDICT_LABEL[k],
+    data: grouped[k],
+    backgroundColor: VERDICT_COLOR[k] + "CC",
+    borderColor: VERDICT_COLOR[k],
+    borderWidth: 1,
+    pointRadius: 6,
+    pointHoverRadius: 8,
+  }));
+
+  if (chartInstance) chartInstance.destroy();
+
+  const vThresh = currentData.params.volume_spike_threshold;
+  const dThresh = currentData.params.delivery_quality_threshold;
+
+  chartInstance = new Chart(ctx, {
+    type: "scatter",
+    data: { datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: "#1F2A44",
+          titleFont: { family: "Space Mono" },
+          bodyFont: { family: "Space Mono" },
+          callbacks: {
+            title: items => items[0].raw.symbol,
+            label: item => [
+              `change: ${item.raw.change >= 0 ? '+' : ''}${item.raw.change.toFixed(2)}%`,
+              `volume: ${item.raw.x.toFixed(2)}\u00d7 avg`,
+              `delivery: ${item.raw.y.toFixed(1)}%`
+            ]
+          }
+        }
+      },
+      scales: {
+        x: {
+          title: { display: true, text: "Volume \u00d7 20-day average", font: { family: "Space Mono", size: 11 } },
+          grid: { color: "rgba(90,100,60,0.12)" },
+          ticks: { font: { family: "Space Mono", size: 10 } }
+        },
+        y: {
+          title: { display: true, text: "Delivery %", font: { family: "Space Mono", size: 11 } },
+          grid: { color: "rgba(90,100,60,0.12)" },
+          ticks: { font: { family: "Space Mono", size: 10 } },
+          min: 0, max: 100
+        }
+      }
+    },
+    plugins: [{
+      id: "thresholdLines",
+      afterDraw: (chart) => {
+        const { ctx, chartArea, scales } = chart;
+        const xPix = scales.x.getPixelForValue(vThresh);
+        const yPix = scales.y.getPixelForValue(dThresh);
+        ctx.save();
+        ctx.strokeStyle = "rgba(31,42,68,0.4)";
+        ctx.setLineDash([5, 4]);
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(xPix, chartArea.top);
+        ctx.lineTo(xPix, chartArea.bottom);
+        ctx.moveTo(chartArea.left, yPix);
+        ctx.lineTo(chartArea.right, yPix);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }]
+  });
+}
+
+function renderTable(stocks) {
+  let rows = activeFilter === "all" ? stocks.slice() : stocks.filter(s => s.signal_quality === activeFilter);
+
+  rows.sort((a, b) => {
+    let av = a[sortKey], bv = b[sortKey];
+    if (av === null || av === undefined) av = -Infinity;
+    if (bv === null || bv === undefined) bv = -Infinity;
+    if (typeof av === "string") return sortDir * av.localeCompare(bv);
+    return sortDir * (av - bv);
+  });
+
+  document.getElementById("tableBody").innerHTML = rows.map(s => `
+    <tr class="${VERDICT_CLASS[s.signal_quality]}">
+      <td><b>${s.symbol}</b></td>
+      <td class="${s.change_pct >= 0 ? 'up' : 'down'}">${s.change_pct >= 0 ? '+' : ''}${s.change_pct.toFixed(2)}%</td>
+      <td>${s.volume_ratio !== null && s.volume_ratio !== undefined ? s.volume_ratio.toFixed(2) + '\u00d7' : '\u2014'}</td>
+      <td>${s.delivery_pct.toFixed(1)}%</td>
+      <td><span class="stamp ${VERDICT_CLASS[s.signal_quality]}">${VERDICT_LABEL[s.signal_quality]}</span></td>
+    </tr>
+  `).join("");
+}
+
+document.getElementById("filterRow").addEventListener("click", e => {
+  const chip = e.target.closest(".filter-chip");
+  if (!chip) return;
+  document.querySelectorAll(".filter-chip").forEach(c => c.classList.remove("active"));
+  chip.classList.add("active");
+  activeFilter = chip.dataset.filter;
+  renderTable(currentData.stocks);
+});
+
+document.querySelectorAll("thead th").forEach(th => {
+  th.addEventListener("click", () => {
+    const key = th.dataset.key;
+    if (sortKey === key) { sortDir *= -1; } else { sortKey = key; sortDir = -1; }
+    renderTable(currentData.stocks);
+  });
+});
+
+initDataLoader(render);
+</script>
+
+</body>
+</html>

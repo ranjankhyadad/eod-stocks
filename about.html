@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>About — NSE · BSE EOD Ledger</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Space+Mono:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="ledger">
+
+  <div class="masthead">
+    <p class="eyebrow">EOD Signal Ledger &middot; Rule-Based Screening Record</p>
+    <h1>About</h1>
+    <p class="subhead">A transparent, rule-based screen for NSE &amp; BSE end-of-day data &mdash; built so every flag can be explained in one sentence.</p>
+  </div>
+
+  <nav class="nav-tabs">
+    <a href="index.html">Dashboard</a>
+    <a href="signals.html">Buy &amp; Sell Signals</a>
+    <a href="documentation.html">Documentation</a>
+    <a href="about.html" class="active">About</a>
+  </nav>
+  <div class="nav-tabs-rule"></div>
+
+  <div class="about-hero docs-body">
+    <p class="lede">"Bhavcopy" &mdash; NSE's daily rate record &mdash; literally means <i>rate book</i>. Before it was a CSV file, it was a physical ledger. This project keeps that spirit: every number on this site traces back to a rule you can read, on a page designed to look like the record it's built from.</p>
+    <p>It exists to answer one question at the end of every trading day: was today's price movement backed by real, broad participation &mdash; or was it noise? It doesn't try to answer the much harder question of what happens tomorrow.</p>
+  </div>
+
+  <div class="about-grid">
+    <div class="about-card">
+      <h4>Why rule-based</h4>
+      <p>Every threshold here is fixed and visible &mdash; a 1.5&times; volume spike, a 40% delivery floor, a 20-day window. Nothing is trained, tuned, or hidden behind a model. If a flag looks wrong, you can trace exactly why it fired.</p>
+    </div>
+    <div class="about-card">
+      <h4>What it's for</h4>
+      <p>Narrowing a large universe of stocks down to a shorter list worth researching further &mdash; not replacing that research. Think of it as a first pass, not a final answer.</p>
+    </div>
+    <div class="about-card">
+      <h4>What it's not</h4>
+      <p>Not a trading system, not a valuation tool, not personalized financial advice, and not a prediction of future price. It describes what already happened today.</p>
+    </div>
+  </div>
+
+  <div class="docs-body">
+    <h2>The data pipeline</h2>
+    <p>Three pieces, each doing one job:</p>
+    <ul class="stack-list">
+      <li><span><code>fetch_nse_eod.py</code></span><span>Downloads NSE's daily bhavcopy and FII/DII files, run on a schedule</span></li>
+      <li><span><code>eod_market_analysis.py</code></span><span>Applies the breadth, volume/delivery, and flow-alignment rules; exports the results as JSON</span></li>
+      <li><span>This site</span><span>Loads that JSON and renders it &mdash; no server, no database, entirely client-side</span></li>
+    </ul>
+
+    <h2>Who this is for</h2>
+    <p>Anyone screening Indian equities who'd rather see the reasoning than trust a score. It assumes you know what an advance/decline ratio and a delivery percentage are, or are willing to check the <a href="documentation.html">Documentation</a> page, where both are explained from scratch.</p>
+
+    <div class="caveat-box">
+      <b>Not financial advice.</b> This site does not know your goals, risk tolerance, tax situation, or existing holdings. Every flag is a starting point for independent research, not an instruction. Markets involve risk of loss; past patterns in volume and delivery data do not guarantee future outcomes.
+    </div>
+  </div>
+
+  <div class="footnote">
+    <p>Questions about the methodology belong on the <a href="documentation.html">Documentation</a> page. Questions about a specific flag belong on <a href="signals.html">Buy &amp; Sell Signals</a>, where every card shows its own math.</p>
+  </div>
+
+</div>
+
+</body>
+</html>
